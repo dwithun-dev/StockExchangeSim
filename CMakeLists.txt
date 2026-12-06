@@ -9,3 +9,4 @@ enable_testing()
 
 add_subdirectory(firmfront)
 add_subdirectory(exchangefront)
+add_subdirectory(common/ioengine)

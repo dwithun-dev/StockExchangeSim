@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <netinet/in.h>
-#include <stdexcept>
+
 #include <sys/socket.h>
 #include <unistd.h>
 

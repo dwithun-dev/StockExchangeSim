@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 enable_testing()
 
 find_package(GTest CONFIG REQUIRED)
+# find_package(ioengine REQUIRED)
 # find_package(Threads REQUIRED)
 
 
@@ -25,6 +26,9 @@ target_link_libraries(
   Threads::Threads
   GTest::gtest
   GTest::gtest_main
+  ioengine::ioengine
 )
+
+
  # include(GoogleTest)
  # gtest_discover_tests(unit_tests)

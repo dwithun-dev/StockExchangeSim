@@ -1,8 +1,10 @@
+#include "../../../common/ioengine/ioengine.hh"
 #include <arpa/inet.h>
 #include <coroutine>
 #include <cstdint>
 #include <deque>
 #include <exception>
+#include <memory>
 #include <string>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -26,26 +28,13 @@ private:
   int fd_;
 };
 
-/*
-  @ Server Class
-  */
-class Server {
-public:
-  Server(std::string addr, std::uint16_t PORT) : addr_{addr}, PORT_{PORT} {}
-  auto start() -> void;
-
-private:
-  std::string addr_;
-  std::uint16_t PORT_;
-  std::vector<ClientConnection> client_connections_;
-};
-
 class worker {
 public:
   worker() = default;
   ~worker() = default;
 
-  template <typename F> auto push(F &&fn) -> void {
+  template <typename F>
+  auto push(F &&fn) -> void {
     tasks_.push_back(make_task(std::forward<F>(fn)));
   }
 
@@ -105,12 +94,31 @@ private:
     std::coroutine_handle<promise_type> handle_ = nullptr;
   };
 
-  template <typename F> static Task make_task(F fn) {
+  template <typename F>
+  static Task make_task(F fn) {
     fn();
     co_return;
   }
 
   std::deque<Task> tasks_;
+};
+
+/*
+  @ Server Class
+  */
+class Server {
+public:
+  Server(std::string addr, std::uint16_t PORT)
+      : event_loop_(std::make_unique<io::EventLoop>()),
+        worker_(std::make_unique<worker>()), addr_{addr}, PORT_{PORT} {}
+  auto start() -> void;
+
+private:
+  std::unique_ptr<io::EventLoop> event_loop_;
+  std::unique_ptr<worker> worker_;
+  std::string addr_;
+  std::uint16_t PORT_;
+  std::vector<ClientConnection> client_connections_;
 };
 
 } // namespace server
