@@ -1,42 +1,103 @@
 #include "server.hh"
+#include <cerrno>
+#include <cstddef>
 #include <netinet/in.h>
 #include <print>
 #include <stdexcept>
 #include <string_view>
+#include <sys/epoll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 auto server::Server::start() -> void {
-  int serverSocket = socket(AF_INET, SOCK_STREAM, 0);
+  int serverSocket = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
+  if (serverSocket < 0) {
+    throw std::runtime_error("Failed to create socket!");
+  }
+
   int opt = 1;
-  if (setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) <
+  if (::setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) <
       0) {
-    close(serverSocket);
+    ::close(serverSocket);
     throw std::runtime_error("Failed to set SO_REUSEADDR!");
   }
 
-  sockaddr_in serverAddress;
+  sockaddr_in serverAddress{};
   serverAddress.sin_family = AF_INET;
   serverAddress.sin_port = htons(this->PORT_);
   serverAddress.sin_addr.s_addr = INADDR_ANY;
 
-  if (bind(serverSocket, reinterpret_cast<struct sockaddr *>(&serverAddress),
-           sizeof serverAddress) < 0) {
-    close(serverSocket);
+  if (::bind(serverSocket, reinterpret_cast<struct sockaddr *>(&serverAddress),
+             sizeof(serverAddress)) < 0) {
+    ::close(serverSocket);
     throw std::invalid_argument("Error binding socket!");
   }
 
-  std::println("Server is listening on port {}", this->PORT_);
-  listen(serverSocket, SOMAXCONN);
-  int clientSocket = accept(serverSocket, nullptr, nullptr);
-  // client_connections_.push_back(clientSocket);
-  char buffer[1024];
-  ssize_t bytes_received = recv(clientSocket, buffer, sizeof buffer, 0);
-
-  if (bytes_received > 0) {
-    std::string_view msg(buffer, static_cast<size_t>(bytes_received));
-    std::println("Message from client: {}", msg);
+  if (::listen(serverSocket, SOMAXCONN) < 0) {
+    ::close(serverSocket);
+    throw std::runtime_error("Error listening on socket!");
   }
-  close(serverSocket);
+
+  std::println("Server is listening on port {}", this->PORT_);
+  event_loop_->add(serverSocket, EPOLLIN);
+
+  while (true) {
+    for (const auto &ev : event_loop_->wait()) {
+      if (ev.data.fd == serverSocket) {
+        while (true) {
+          int clientFd =
+              ::accept4(serverSocket, nullptr, nullptr, SOCK_NONBLOCK);
+          if (clientFd < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+              break;
+            }
+            if (errno == EINTR) {
+              continue;
+            }
+            break;
+          }
+          client_connections_.try_emplace(clientFd, clientFd);
+          event_loop_->add(clientFd, EPOLLIN);
+          std::println("Client connected: fd {}", clientFd);
+        }
+      } else {
+        int clientFd = ev.data.fd;
+        if (ev.events & EPOLLIN) {
+          worker_->push([this, clientFd] {
+            char buffer[1024];
+            while (true) {
+              ssize_t n = ::recv(clientFd, buffer, sizeof(buffer), 0);
+              if (n > 0) {
+                std::string_view msg(buffer, static_cast<std::size_t>(n));
+                std::println("Message from client {}: {}", clientFd, msg);
+              } else if (n == 0) {
+                std::println("Client disconnected: fd {}", clientFd);
+                event_loop_->remove(clientFd);
+                client_connections_.erase(clientFd);
+                break;
+              } else {
+                if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                  break;
+                }
+                if (errno == EINTR) {
+                  continue;
+                }
+                event_loop_->remove(clientFd);
+                client_connections_.erase(clientFd);
+                break;
+              }
+            }
+          });
+        } else if (ev.events & (EPOLLERR | EPOLLHUP)) {
+          std::println("Client closed/error: fd {}", clientFd);
+          event_loop_->remove(clientFd);
+          client_connections_.erase(clientFd);
+        }
+      }
+    }
+    worker_->run_all();
+  }
+
+  ::close(serverSocket);
 }

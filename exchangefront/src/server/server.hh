@@ -1,4 +1,4 @@
-#include "../../../common/ioengine/ioengine.hh"
+#include "ioengine/ioengine.hh"
 #include <arpa/inet.h>
 #include <coroutine>
 #include <cstdint>
@@ -8,6 +8,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,10 @@ namespace server {
 class ClientConnection {
 public:
   ClientConnection(int fd) : fd_{fd} {}
+  ClientConnection(const ClientConnection &) = delete;
+  ClientConnection &operator=(ClientConnection &) = delete;
+  ClientConnection(ClientConnection &&) noexcept;
+  ClientConnection &operator=(ClientConnection &&) noexcept;
   ~ClientConnection() {
     if (fd_ > 0) {
       ::close(fd_);
@@ -118,7 +123,7 @@ private:
   std::unique_ptr<worker> worker_;
   std::string addr_;
   std::uint16_t PORT_;
-  std::vector<ClientConnection> client_connections_;
+  std::unordered_map<int, ClientConnection> client_connections_;
 };
 
 } // namespace server
