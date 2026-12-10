@@ -5,32 +5,51 @@
 #include <deque>
 #include <exception>
 #include <memory>
+#include <optional>
 #include <string>
 #include <sys/socket.h>
 #include <unistd.h>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace server {
+
+enum class Connection_T { FIRM, BROKER };
 /*
   @ Client Connection Object
  */
 class ClientConnection {
 public:
-  ClientConnection(int fd) : fd_{fd} {}
+  ClientConnection(int fd, std::string client_id, Connection_T conn_T)
+      : fd_{fd}, client_id_{client_id}, conn_T_{conn_T} {}
   ClientConnection(const ClientConnection &) = delete;
   ClientConnection &operator=(ClientConnection &) = delete;
-  ClientConnection(ClientConnection &&) noexcept;
-  ClientConnection &operator=(ClientConnection &&) noexcept;
+  ClientConnection(ClientConnection &&other) noexcept
+      : fd_{std::exchange(other.fd_, -1)} {}
+  ClientConnection &operator=(ClientConnection &&other) noexcept {
+    if (this != &other) {
+      if (fd_ >= 0) {
+        ::close(fd_);
+      }
+    }
+    fd_ = std::exchange(other.fd_, -1);
+    client_id_ = std::move(other.client_id_);
+    conn_T_ = other.conn_T_;
+    return *this;
+  }
   ~ClientConnection() {
     if (fd_ > 0) {
       ::close(fd_);
     }
   };
+  auto get_client_id() const -> std::string { return client_id_; }
+
+  auto get_fd() const -> int { return fd_; }
 
 private:
   int fd_;
+  std::string client_id_;
+  Connection_T conn_T_;
 };
 
 class worker {
@@ -123,7 +142,10 @@ private:
   std::unique_ptr<worker> worker_;
   std::string addr_;
   std::uint16_t PORT_;
-  std::unordered_map<int, ClientConnection> client_connections_;
+  std::vector<ClientConnection> client_connections_;
+
+  auto get_conn_(std::string &client_id) const -> std::optional<int>;
+  auto rm_conn_(int client_fd) -> void;
 };
 
 } // namespace server

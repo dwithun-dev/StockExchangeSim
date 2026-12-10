@@ -2,6 +2,7 @@
 #include <cerrno>
 #include <cstddef>
 #include <netinet/in.h>
+#include <optional>
 #include <print>
 #include <stdexcept>
 #include <string_view>
@@ -57,7 +58,8 @@ auto server::Server::start() -> void {
             }
             break;
           }
-          client_connections_.try_emplace(clientFd, clientFd);
+          client_connections_.emplace_back(
+              ClientConnection(clientFd, "", Connection_T::FIRM));
           event_loop_->add(clientFd, EPOLLIN);
           std::println("Client connected: fd {}", clientFd);
         }
@@ -73,8 +75,7 @@ auto server::Server::start() -> void {
                 std::println("Message from client {}: {}", clientFd, msg);
               } else if (n == 0) {
                 std::println("Client disconnected: fd {}", clientFd);
-                event_loop_->remove(clientFd);
-                client_connections_.erase(clientFd);
+                rm_conn_(clientFd);
                 break;
               } else {
                 if (errno == EAGAIN || errno == EWOULDBLOCK) {
@@ -83,16 +84,14 @@ auto server::Server::start() -> void {
                 if (errno == EINTR) {
                   continue;
                 }
-                event_loop_->remove(clientFd);
-                client_connections_.erase(clientFd);
+                rm_conn_(clientFd);
                 break;
               }
             }
           });
         } else if (ev.events & (EPOLLERR | EPOLLHUP)) {
           std::println("Client closed/error: fd {}", clientFd);
-          event_loop_->remove(clientFd);
-          client_connections_.erase(clientFd);
+          rm_conn_(clientFd);
         }
       }
     }
@@ -100,4 +99,27 @@ auto server::Server::start() -> void {
   }
 
   ::close(serverSocket);
+}
+
+auto server::Server::get_conn_(std::string &client_id) const
+    -> std::optional<int> {
+  if (client_id.empty()) {
+    return std::nullopt;
+  }
+
+  for (auto const &client_conn : client_connections_) {
+    if (client_conn.get_client_id() == client_id) {
+      return client_conn.get_fd();
+    }
+  }
+
+  return std::nullopt;
+}
+
+auto server::Server::rm_conn_(int client_fd) -> void {
+  event_loop_->remove(client_fd);
+
+  std::erase_if(client_connections_, [client_fd](const ClientConnection &conn) {
+    return conn.get_fd() == client_fd;
+  });
 }

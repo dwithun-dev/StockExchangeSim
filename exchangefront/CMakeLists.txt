@@ -5,9 +5,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 enable_testing()
 
 find_package(GTest CONFIG REQUIRED)
-# find_package(ioengine REQUIRED)
-# find_package(Threads REQUIRED)
-
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
