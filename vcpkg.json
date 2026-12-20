@@ -1,6 +1,7 @@
 {
   "dependencies": [
     "gtest",
-    "oatpp"
+    "oatpp",
+    "libpqxx"
   ]
 }

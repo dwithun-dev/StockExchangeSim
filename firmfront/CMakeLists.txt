@@ -24,6 +24,8 @@ target_link_libraries(
   Threads::Threads
   GTest::gtest
   GTest::gtest_main
+  common::config
+  client::client
 )
  # include(GoogleTest)
  # gtest_discover_tests(unit_tests)

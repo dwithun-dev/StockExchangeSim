@@ -1,0 +1,14 @@
+services:
+  database:
+    image: postgres:16
+    build: 
+      dockerfile: ./Docker/postgres
+    ports: "5432:5432"
+    entrypoint:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "fish"
+      POSTGRES_DB: market
+    volumes:
+      - db_data:/var/lib/postgresql/data
+  volumes:
+      - db_data

@@ -2,3 +2,4 @@ bin/
 build/
 vcpkg/
 vcpkg_installed/
+.env

@@ -15,6 +15,8 @@ enable_testing()
 
 add_subdirectory(common/ioengine)
 add_subdirectory(common/server)
+add_subdirectory(common/client)
+add_subdirectory(common/config)
 add_subdirectory(firmfront)
 add_subdirectory(exchangefront)
 add_subdirectory(Brokerfront/server)
